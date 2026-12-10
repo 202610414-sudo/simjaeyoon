@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>애플·갤럭시 기기 이름 탐지 및 다중 스캔 레이더</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Pretendard', -apple-system, sans-serif;
+            background-color: #090d16;
+            margin: 0;
+            padding: 12px;
+            color: #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            touch-action: manipulation;
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            background: #111827;
+            border-radius: 14px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.6);
+            overflow: hidden;
+            border: 1px solid #1f2937;
+        }
+        @media (min-width: 820px) {
+            body { padding: 16px; height: 100vh; }
+            .container { flex-direction: row; }
+        }
+        .control-panel {
+            padding: 15px;
+            background: #111827;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            border-bottom: 1px solid #1f2937;
+        }
+        @media (min-width: 820px) {
+            .control-panel {
+                width: 365px;
+                flex-shrink: 0;
+                border-bottom: none;
+                border-right: 1px solid #1f2937;
+                overflow-y: auto;
+            }
+        }
+        h1 { font-size: 1.14rem; color: #f8fafc; margin: 0; line-height: 1.35; }
+        .flag-banner {
+            font-size: 0.75rem;
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #94a3b8;
+            line-height: 1.38;
+        }
+        .flag-ok { border-color: #059669; color: #6ee7b7; background: rgba(6, 78, 59, 0.35); }
+        .flag-warn { border-color: #d97706; color: #fcd34d; background: rgba(120, 53, 15, 0.35); }
+
+        #statusPanel {
+            background: #090d16;
+            padding: 11px;
+            border-radius: 10px;
+            text-align: center;
+            font-weight: bold;
+            border: 1px solid #334155;
+            font-size: 0.88rem;
+        }
+        .status-standby { color: #94a3b8; }
+        .status-scanning { color: #38bdf8; border-color: #0284c7 !important; box-shadow: 0 0 12px rgba(56,189,248,0.2); }
+        .status-alert { color: #f87171; border-color: #dc2626 !important; animation: pulse 1.2s infinite; }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(248,113,113,0.45); }
+            70% { box-shadow: 0 0 0 10px rgba(248,113,113,0); }
+            100% { box-shadow: 0 0 0 0 rgba(248,113,113,0); }
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            font-size: 0.88rem;
+            font-weight: bold;
+            color: white;
+            background: #2563eb;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: rgba(56, 189, 248, 0.3);
+            transition: background 0.15s;
+        }
+        button:hover { background: #1d4ed8; }
+        button:active { transform: translateY(1px); }
+        .instant-btn {
+            background: linear-gradient(135deg, #059669, #0d9488);
+            font-size: 0.92rem;
+            padding: 13px;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+        }
+        .instant-btn:hover { background: linear-gradient(135deg, #047857, #0f766e); }
+        .picker-btn {
+            background: linear-gradient(135deg, #2563eb, #4f46e5);
+            font-size: 0.86rem;
+            padding: 12px;
+        }
+        .picker-btn:hover { background: linear-gradient(135deg, #1d4ed8, #4338ca); }
+        .calib-row { display: flex; gap: 6px; }
+        .calib-btn {
+            background: linear-gradient(135deg, #d97706, #ea580c);
+            font-size: 0.8rem;
+            padding: 10px 6px;
+        }
+        .calib-btn:hover { background: linear-gradient(135deg, #b45309, #c2410c); }
+        .stop-btn { background: #ef4444; display: none; padding: 13px; }
+        .clear-btn { background: #1f2937; color: #94a3b8; margin-top: auto; font-size: 0.82rem; padding: 10px; }
+
+        .box-card {
+            background: #1e293b;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .box-title { font-size: 0.78rem; color: #cbd5e1; font-weight: bold; }
+        .filter-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.78rem;
+            color: #e2e8f0;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .filter-row input { width: 16px; height: 16px; accent-color: #10b981; }
+
+        .slider-row {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            font-size: 0.74rem;
+            color: #94a3b8;
+        }
+        .slider-header { display: flex; justify-content: space-between; color: #cbd5e1; }
+        input[type="range"] { width: 100%; accent-color: #38bdf8; touch-action: manipulation; }
+
+        .alias-row { display: flex; gap: 6px; }
+        .alias-row input {
+            flex: 1;
+            padding: 8px 9px;
+            border-radius: 6px;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: #f8fafc;
+            font-size: 0.83rem;
+        }
+        .alias-row button {
+            width: auto;
+            padding: 8px 12px;
+            font-size: 0.82rem;
+            background: #6366f1;
+        }
+
+        .main-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #050810;
+            overflow: hidden;
+        }
+        .radar-section {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-around;
+            padding: 12px;
+            background: #0b1120;
+            border-bottom: 1px solid #1e293b;
+            gap: 12px;
+        }
+        .radar-wrap {
+            position: relative;
+            width: 195px;
+            height: 195px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(16,185,129,0.14) 0%, rgba(6,78,59,0.05) 70%, transparent 100%);
+            border: 2px solid #10b981;
+            box-shadow: 0 0 20px rgba(16,185,129,0.15);
+            flex-shrink: 0;
+        }
+        .radar-ring {
+            position: absolute;
+            border: 1px dashed rgba(16, 185, 129, 0.35);
+            border-radius: 50%;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        .ring-1 { width: 65px; height: 65px; }
+        .ring-2 { width: 130px; height: 130px; }
+        .ring-label {
+            position: absolute;
+            font-size: 0.62rem;
+            color: rgba(16, 185, 129, 0.75);
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: none;
+        }
+        .radar-center {
+            position: absolute;
+            width: 12px; height: 12px;
+            background: #38bdf8;
+            border-radius: 50%;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 8px #38bdf8;
+            z-index: 3;
+        }
+        .blip {
+            position: absolute;
+            width: 14px; height: 14px;
+            border-radius: 50%;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            transition: transform 0.3s ease-out;
+        }
+        .blip-primary {
+            width: 16px; height: 16px;
+            background: #f87171;
+            border: 2px solid #fff;
+            box-shadow: 0 0 12px #ef4444;
+            z-index: 6;
+        }
+        .blip-apple {
+            background: #a855f7;
+            border: 1.5px solid #f3e8ff;
+            box-shadow: 0 0 8px #a855f7;
+            z-index: 4;
+        }
+        .blip-galaxy {
+            background: #38bdf8;
+            border: 1.5px solid #e0f2fe;
+            box-shadow: 0 0 8px #0284c7;
+            z-index: 4;
+        }
+        .blip-other {
+            background: #10b981;
+            border: 1.5px solid #d1fae5;
+            z-index: 3;
+        }
+        .blip-label {
+            position: absolute;
+            top: -21px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.92);
+            color: #f8fafc;
+            font-size: 0.68rem;
+            padding: 1px 5px;
+            border-radius: 4px;
+            white-space: nowrap;
+            border: 1px solid #475569;
+        }
+        .blip-primary .blip-label {
+            color: #fca5a5;
+            border-color: #ef4444;
+            font-weight: bold;
+        }
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(125px, 1fr));
+            gap: 8px;
+            flex: 1;
+            max-width: 460px;
+        }
+        .metric-card {
+            background: #111827;
+            border: 1px solid #1f2937;
+            border-radius: 8px;
+            padding: 9px 11px;
+        }
+        .metric-title { font-size: 0.72rem; color: #94a3b8; margin-bottom: 3px; }
+        .metric-value { font-size: 1.12rem; font-weight: bold; color: #38bdf8; font-family: monospace; }
+
+        .device-table-wrap {
+            max-height: 245px;
+            overflow-y: auto;
+            border-bottom: 1px solid #1e293b;
+            background: #090d16;
+            display: block;
+            touch-action: pan-y;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+        th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #1e293b; }
+        th { background: #111827; color: #94a3b8; position: sticky; top: 0; z-index: 2; }
+        tr.active-row { background: rgba(37, 99, 235, 0.25); }
+        tbody tr { cursor: pointer; touch-action: manipulation; }
+        tbody tr:hover { background: rgba(51, 65, 85, 0.35); }
+        .device-sub { display: block; font-size: 0.71rem; color: #94a3b8; margin-top: 2px; }
+        .mini-btn {
+            padding: 6px 10px;
+            font-size: 0.75rem;
+            background: #4f46e5;
+            width: auto;
+        }
+
+        .terminal-panel {
+            flex: 1;
+            padding: 10px 14px;
+            display: flex;
+            flex-direction: column;
+            min-height: 115px;
+        }
+        .terminal-header {
+            color: #64748b;
+            font-size: 0.76rem;
+            margin-bottom: 5px;
+            font-family: monospace;
+            display: flex;
+            justify-content: space-between;
+        }
+        .log-box {
+            flex: 1;
+            overflow-y: auto;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.81rem;
+            line-height: 1.4;
+        }
+        .log-entry { margin-bottom: 4px; word-break: break-all; border-bottom: 1px solid #111827; padding-bottom: 3px; }
+        .text-info { color: #4ade80; }
+        .text-alert { color: #f87171; font-weight: bold; }
+        .text-system { color: #38bdf8; }
+        .text-data { color: #c084fc; }
+        .text-warning { color: #facc15; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="control-panel">
+        <h1>📡 주변 기기 다중 스캔<br>& 기기 이름 정밀 거리 레이더</h1>
+        <div id="flagStatus" class="flag-banner">브라우저 API 지원 여부 확인 중...</div>
+
+        <div id="statusPanel" class="status-standby">상태: 대기 중<br><span style="font-size:0.74rem; font-weight:normal;">(실시간 다중 스캔 + 터치 안정화 적용)</span></div>
+
+        <button type="button" id="instantScanBtn" class="instant-btn" onclick="startInstantScan()">⚡ 1. 주변 기기 한꺼번에 자동 스캔 (다중 탐지)</button>
+        <button type="button" id="pickerBtn" class="picker-btn" onclick="startMultiDevicePicker()">📋 2. 기기 선택창에서 여러 대 추가하기 (연결 안 함)</button>
+        <button type="button" id="stopBtn" class="stop-btn" onclick="stopAllScans()">■ 모든 스캔 중지</button>
+
+        <div class="box-card">
+            <div class="box-title">🔍 스캔 표시 범위 및 중복 제거</div>
+            <div class="slider-row">
+                <div class="slider-header"><span>최소 신호 감도 컷오프</span><span id="minRssiLabel">-95 dBm (전체 반경)</span></div>
+                <input type="range" id="minRssiSlider" min="-100" max="-65" value="-95" oninput="onRangeFilterChange()">
+            </div>
+            <label class="filter-row">
+                <input type="checkbox" id="namedOrBrandOnlyChk" onchange="refreshUI()">
+                <span>이름 있거나 애플·갤럭시 기기만 추려서 보기</span>
+            </label>
+        </div>
+
+        <div class="box-card">
+            <div class="box-title">📏 거리 영점 보정 (실제 거리와 맞추기)</div>
+            <div class="calib-row">
+                <button type="button" class="calib-btn" onclick="calibrateAtDistance(0.5)">📍 바로 앞 [0.5m] 영점</button>
+                <button type="button" class="calib-btn" onclick="calibrateAtDistance(1.0)">🎯 한 걸음 [1.0m] 영점</button>
+            </div>
+            <div class="slider-row">
+                <div class="slider-header"><span>1m 기준 수신감도 (TxPower)</span><span id="txValLabel">-58 dBm</span></div>
+                <input type="range" id="txPowerSlider" min="-78" max="-42" value="-58" oninput="onCalibrationChange()">
+            </div>
+            <div class="slider-row">
+                <div class="slider-header"><span>실내 전파 감쇠 계수 (N)</span><span id="envNLabel">2.8</span></div>
+                <input type="range" id="envNSlider" min="2.0" max="4.2" step="0.1" value="2.8" oninput="onCalibrationChange()">
+            </div>
+        </div>
+
+        <div class="box-card">
+            <div class="box-title">🏷️ 소유자 이름표 지정</div>
+            <div class="alias-row">
+                <input type="text" id="aliasInput" placeholder="예: 내 아이폰, 민수 갤럭시">
+                <button type="button" onclick="saveCurrentAlias()">등록</button>
+            </div>
+        </div>
+
+        <button type="button" class="clear-btn" onclick="clearLogs()">로그 및 레이더 초기화</button>
+    </div>
+
+    <div class="main-panel">
+        <div class="radar-section">
+            <div class="radar-wrap" id="radarWrap">
+                <div class="radar-ring ring-1"><span class="radar-label" style="top:2px;">1.5m</span></div>
+                <div class="radar-ring ring-2"><span class="radar-label" style="top:2px;">3.0m</span></div>
+                <div class="radar-center" title="내 기기(수신기)"></div>
+                <div id="radarBlipsLayer"></div>
+            </div>
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-title">추적 대상 기기 이름</div>
+                    <div id="metricName" class="metric-value" style="font-size:0.86rem; color:#f8fafc;">-</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">칼만 보정 거리</div>
+                    <div id="metricDist" class="metric-value">- m</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">실시간 스캔 기기 수</div>
+                    <div id="metricCounts" class="metric-value" style="font-size:0.9rem; color:#a78bfa;">총 0대 (🍎0 · 📱0)</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">신호 세기 / 근접 상태</div>
+                    <div id="metricZone" class="metric-value" style="font-size:0.86rem; color:#4ade80;">대기 중</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="deviceTableWrap" class="device-table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>기기 이름 / 식별 정보 (터치해 고정)</th>
+                        <th>신호</th>
+                        <th>거리</th>
+                        <th>관리</th>
+                    </tr>
+                </thead>
+                <tbody id="deviceTableBody">
+                    <tr><td colspan="4" style="color:#64748b;text-align:center;">왼쪽의 [1. 주변 기기 한꺼번에 자동 스캔] 또는 [2. 기기 선택창에서 여러 대 추가하기]를 눌러주세요.</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="terminal-panel">
+            <div class="terminal-header">
+                <span>MULTI-DEVICE BLE SCANNER (TOUCH-SAFE ENGINE)</span>
+                <span>[12s TTL + MAC ROTATION MERGE]</span>
+            </div>
+            <div class="log-box" id="logBox">
+                <div class="log-entry text-system">[SYSTEM] 터치 응답 안정화 및 다중 기기 연속 수신 엔진이 준비되었습니다.</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const logBox = document.getElementById("logBox");
+    const statusPanel = document.getElementById("statusPanel");
+    const pickerBtn = document.getElementById("pickerBtn");
+    const instantScanBtn = document.getElementById("instantScanBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const flagStatus = document.getElementById("flagStatus");
+    const radarBlipsLayer = document.getElementById("radarBlipsLayer");
+    const deviceTableWrap = document.getElementById("deviceTableWrap");
+    const deviceTableBody = document.getElementById("deviceTableBody");
+
+    let selectedDeviceId = null;
+    let isManuallyLocked = false;
+    let leScanObject = null;
+    let isPassiveScanning = false;
+    let cleanupTimer = null;
+    let isTouchingTable = false;
+
+    let watchedDevicesMap = new Map();
+    let kalmanStateMap = new Map();
+    let medianBufferMap = new Map();
+    let detectedDevicesMap = new Map();
+    let aliasMap = JSON.parse(localStorage.getItem("ble_alias_map") || "{}");
+    let lastRenderTime = 0;
+
+    let calibratedTxPower = Number(localStorage.getItem("ble_tx_power_v2") || -58);
+    let envPathLossN = Number(localStorage.getItem("ble_env_n_v2") || 2.8);
+    let minRssiCutoff = Number(localStorage.getItem("ble_min_rssi_v2") || -95);
+
+    const DEVICE_TTL_MS = 12000;
+
+    const AIRPODS_MODELS = {
+        0x0220: "AirPods (1세대)",
+        0x0F20: "AirPods (2세대)",
+        0x1320: "AirPods (3세대)",
+        0x1920: "AirPods (4세대)",
+        0x0E20: "AirPods Pro (1세대)",
+        0x1420: "AirPods Pro (2세대)",
+        0x0A20: "AirPods Max",
+        0x0320: "Powerbeats3",
+        0x0B20: "Powerbeats Pro",
+        0x0C20: "Beats Solo Pro",
+        0x1120: "Beats Studio Buds",
+        0x1020: "Beats Flex"
+    };
+
+    const SAMSUNG_SERVICE_HINTS = ["fd69", "fd5a", "fd59", "0000fd69", "0000fd5a", "0000fd59"];
+    const GOOGLE_SERVICE_HINTS = ["fe2c", "fd6f", "0000fe2c", "0000fd6f"];
+
+    // 테이블 터치 중 DOM 교체를 일시 보류해 모바일 터치 이벤트가 씹히지 않도록 보호
+    deviceTableWrap.addEventListener("touchstart", () => { isTouchingTable = true; }, { passive: true });
+    deviceTableWrap.addEventListener("touchend", () => { setTimeout(() => { isTouchingTable = false; }, 180); }, { passive: true });
+    deviceTableWrap.addEventListener("touchcancel", () => { isTouchingTable = false; }, { passive: true });
+
+    window.addEventListener("DOMContentLoaded", () => {
+        document.getElementById("txPowerSlider").value = calibratedTxPower;
+        document.getElementById("txValLabel").textContent = `${calibratedTxPower} dBm`;
+        document.getElementById("envNSlider").value = envPathLossN;
+        document.getElementById("envNLabel").textContent = `${envPathLossN.toFixed(1)}`;
+        document.getElementById("minRssiSlider").value = minRssiCutoff;
+        updateMinRssiLabel();
+
+        if (!navigator.bluetooth) {
+            flagStatus.className = "flag-banner flag-warn";
+            flagStatus.innerHTML = "⚠️ 현재 브라우저에서 Web Bluetooth가 지원되지 않습니다. 크롬 브라우저를 사용해 주세요.";
+            return;
+        }
+        const hasLeScan = "requestLEScan" in navigator.bluetooth;
+        if (hasLeScan) {
+            flagStatus.className = "flag-banner flag-ok";
+            flagStatus.innerHTML = "✅ 다중 스캔 API 활성화됨! <b>1번 버튼</b>으로 주변 모든 기기를 한꺼번에 스캔할 수 있습니다.";
+        } else {
+            flagStatus.className = "flag-banner flag-warn";
+            flagStatus.innerHTML = "⚠️ <b>1번 한꺼번에 자동 스캔</b>을 쓰려면 크롬 주소창에 <b>chrome://flags</b> 입력 후 <b>Experimental Web Platform features</b>를 <b>Enabled</b>로 켜고 크롬을 재시작하세요. (설정 전에는 <b>2번 버튼</b>을 여러 번 눌러 기기를 추가할 수 있습니다.)";
+        }
+    });
+
+    function updateMinRssiLabel() {
+        const approxDist = calculateDistanceFromRssi(minRssiCutoff);
+        document.getElementById("minRssiLabel").textContent = `${minRssiCutoff} dBm (약 ${approxDist.toFixed(1)}m 이내)`;
+    }
+
+    function onRangeFilterChange() {
+        minRssiCutoff = Number(document.getElementById("minRssiSlider").value);
+        localStorage.setItem("ble_min_rssi_v2", minRssiCutoff);
+        updateMinRssiLabel();
+        refreshUI(true);
+    }
+
+    function decodeDeviceIdentity(event) {
+        const rawEventName = (typeof event.name === "string") ? event.name.trim() : "";
+        const rawDeviceName = (event.device && typeof event.device.name === "string") ? event.device.name.trim() : "";
+        const broadcastName = rawEventName || rawDeviceName;
+        const lowerName = broadcastName.toLowerCase();
+
+        let brand = "other";
+        let vendorDetail = null;
+
+        if (lowerName.includes("galaxy") || lowerName.includes("buds") || lowerName.includes("sm-") || lowerName.includes("samsung") || lowerName.includes("갤럭시") || lowerName.includes("버즈")) {
+            brand = "galaxy";
+        } else if (lowerName.includes("iphone") || lowerName.includes("ipad") || lowerName.includes("airpods") || lowerName.includes("apple") || lowerName.includes("macbook") || lowerName.includes("아이폰") || lowerName.includes("에어팟")) {
+            brand = "apple";
+        }
+
+        if (event.manufacturerData) {
+            for (const [companyId, dataView] of event.manufacturerData) {
+                if (companyId === 0x004C) {
+                    brand = "apple";
+                    if (dataView && dataView.byteLength >= 1) {
+                        const msgType = dataView.getUint8(0);
+                        if (msgType === 0x07) {
+                            let modelName = "AirPods / Beats";
+                            if (dataView.byteLength >= 4) {
+                                const modelCode = dataView.getUint16(2, false);
+                                if (AIRPODS_MODELS[modelCode]) modelName = AIRPODS_MODELS[modelCode];
+                            }
+                            vendorDetail = `Apple ${modelName}`;
+                        } else if (msgType === 0x10) {
+                            vendorDetail = "Apple iPhone / iPad";
+                        } else if (msgType === 0x0C) {
+                            vendorDetail = "Apple Mac / iPad / iPhone";
+                        } else if (msgType === 0x05) {
+                            vendorDetail = "Apple AirDrop 기기";
+                        } else if (msgType === 0x12) {
+                            vendorDetail = "Apple Watch / AirTag";
+                        } else if (msgType === 0x09) {
+                            vendorDetail = "Apple TV / AirPlay";
+                        } else {
+                            vendorDetail = "Apple 기기";
+                        }
+                    } else {
+                        vendorDetail = "Apple 기기";
+                    }
+                    break;
+                } else if (companyId === 0x0075) {
+                    brand = "galaxy";
+                    if (dataView && dataView.byteLength >= 1) {
+                        const subType = dataView.getUint8(0);
+                        if (subType === 0x42) {
+                            vendorDetail = "Samsung Galaxy Buds";
+                        } else if (subType === 0x01) {
+                            vendorDetail = "Samsung Galaxy 스마트폰/태블릿";
+                        } else if (subType === 0x09) {
+                            vendorDetail = "Samsung Galaxy Watch";
+                        } else {
+                            vendorDetail = "Samsung Galaxy 기기";
+                        }
+                    } else {
+                        vendorDetail = "Samsung Galaxy 기기";
+                    }
+                    break;
+                } else if (companyId === 0x00E0) {
+                    if (brand === "other") brand = "galaxy";
+                    vendorDetail = "Android / Google 기기";
+                }
+            }
+        }
+
+        if (!vendorDetail) {
+            const uuidList = [];
+            if (event.uuids) {
+                for (const u of event.uuids) uuidList.push(String(u).toLowerCase());
+            }
+            if (event.serviceData) {
+                for (const [u] of event.serviceData) uuidList.push(String(u).toLowerCase());
+            }
+            for (const u of uuidList) {
+                if (SAMSUNG_SERVICE_HINTS.some(h => u.includes(h))) {
+                    brand = "galaxy";
+                    vendorDetail = "Samsung Galaxy (SmartThings)";
+                    break;
+                }
+                if (GOOGLE_SERVICE_HINTS.some(h => u.includes(h))) {
+                    if (brand === "other") brand = "galaxy";
+                    vendorDetail = "Galaxy / Android (Fast Pair)";
+                    break;
+                }
+            }
+        }
+
+        return { brand, broadcastName, vendorDetail };
+    }
+
+    function getPrimaryTitle(item) {
+        const alias = aliasMap[item.id];
+        if (alias && item.broadcastName) return `${alias} (${item.broadcastName})`;
+        if (alias) return alias;
+        if (item.broadcastName) return item.broadcastName;
+        if (item.vendorDetail) return item.vendorDetail;
+        return `이름 미표시 BLE (${item.id.slice(0, 6)})`;
+    }
+
+    function getSubDescription(item) {
+        const icon = item.brand === "apple" ? "🍎" : (item.brand === "galaxy" ? "📱" : "📶");
+        const modeTag = item.isWatched ? " · [선택 고정됨]" : "";
+        if (item.broadcastName && item.vendorDetail) {
+            return `${icon} ${item.vendorDetail}${modeTag}`;
+        }
+        if (item.brand === "apple") return `🍎 Apple Bluetooth 신호${modeTag}`;
+        if (item.brand === "galaxy") return `📱 Samsung / Android Bluetooth 신호${modeTag}`;
+        return `📶 일반 BLE 장치${modeTag}`;
+    }
+
+    function onCalibrationChange() {
+        calibratedTxPower = Number(document.getElementById("txPowerSlider").value);
+        envPathLossN = Number(document.getElementById("envNSlider").value);
+        document.getElementById("txValLabel").textContent = `${calibratedTxPower} dBm`;
+        document.getElementById("envNLabel").textContent = `${envPathLossN.toFixed(1)}`;
+        localStorage.setItem("ble_tx_power_v2", calibratedTxPower);
+        localStorage.setItem("ble_env_n_v2", envPathLossN);
+        recalculateAllDistances();
+    }
+
+    function calibrateAtDistance(targetMeters) {
+        if (!selectedDeviceId || !kalmanStateMap.has(selectedDeviceId)) {
+            alert(`먼저 기기를 스캔하거나 선택한 뒤, 기기를 태블릿에서 ${targetMeters}m 거리에 두고 눌러주세요!`);
+            return;
+        }
+        const currentRssi = Math.round(kalmanStateMap.get(selectedDeviceId).x);
+        const computedTx = Math.round(currentRssi + 10 * envPathLossN * Math.log10(targetMeters));
+        calibratedTxPower = Math.max(-78, Math.min(-42, computedTx));
+
+        document.getElementById("txPowerSlider").value = calibratedTxPower;
+        document.getElementById("txValLabel").textContent = `${calibratedTxPower} dBm`;
+        localStorage.setItem("ble_tx_power_v2", calibratedTxPower);
+
+        recalculateAllDistances();
+        logMessage(`🎯 [${targetMeters}m 영점 완료] 기준값 ${calibratedTxPower}dBm 적용됨`, "text-info");
+    }
+
+    function recalculateAllDistances() {
+        for (const [, item] of detectedDevicesMap.entries()) {
+            item.dist = calculateDistanceFromRssi(item.smoothRssi);
+        }
+        refreshUI(true);
+    }
+
+    function filterRssiKalman(deviceId, rawRssi) {
+        let buf = medianBufferMap.get(deviceId) || [];
+        buf.push(rawRssi);
+        if (buf.length > 5) buf.shift();
+        medianBufferMap.set(deviceId, buf);
+
+        const sorted = [...buf].sort((a, b) => a - b);
+        const medianRssi = sorted[Math.floor(sorted.length / 2)];
+
+        let state = kalmanStateMap.get(deviceId);
+        if (!state) {
+            state = { x: medianRssi, p: 1.0 };
+            kalmanStateMap.set(deviceId, state);
+            return Math.round(medianRssi);
+        }
+
+        const Q = 0.12;
+        const R = 4.5;
+        const pPred = state.p + Q;
+        const K = pPred / (pPred + R);
+        state.x = state.x + K * (medianRssi - state.x);
+        state.p = (1 - K) * pPred;
+
+        return Math.round(state.x);
+    }
+
+    function calculateDistanceFromRssi(smoothRssi) {
+        if (!smoothRssi || smoothRssi === 0) return -1;
+        const exponent = (calibratedTxPower - smoothRssi) / (10 * envPathLossN);
+        let dist = Math.pow(10, exponent);
+        if (dist < 0.15) dist = 0.15;
+        if (dist > 30.0) dist = 30.0;
+        return Number(dist.toFixed(2));
+    }
+
+    function getFixedAngleFromId(id) {
+        let hash = 0;
+        for (let i = 0; i < id.length; i++) {
+            hash = ((hash << 5) - hash) + id.charCodeAt(i);
+            hash |= 0;
+        }
+        return (Math.abs(hash) % 360) * (Math.PI / 180);
+    }
+
+    function pruneStaleDevices() {
+        const now = Date.now();
+        let removedAny = false;
+
+        for (const [id, item] of detectedDevicesMap.entries()) {
+            if (item.isWatched) continue;
+
+            const age = now - item.updated;
+            const limit = (id === selectedDeviceId && isManuallyLocked) ? 25000 : DEVICE_TTL_MS;
+            if (age > limit) {
+                detectedDevicesMap.delete(id);
+                kalmanStateMap.delete(id);
+                medianBufferMap.delete(id);
+                if (selectedDeviceId === id) {
+                    selectedDeviceId = null;
+                    isManuallyLocked = false;
+                }
+                removedAny = true;
+            }
+        }
+        if (removedAny) {
+            refreshUI();
+        }
+    }
+
+    function mergeRotatedMacIfDuplicate(newId, broadcastName, vendorDetail, rawRssi) {
+        const now = Date.now();
+        for (const [oldId, oldItem] of detectedDevicesMap.entries()) {
+            if (oldId === newId || oldItem.isWatched) continue;
+
+            const isSameName = broadcastName && oldItem.broadcastName && broadcastName === oldItem.broadcastName;
+            const isSameSilentSignature = !broadcastName && !oldItem.broadcastName
+                && vendorDetail && oldItem.vendorDetail === vendorDetail
+                && (now - oldItem.updated > 3000)
+                && Math.abs(oldItem.smoothRssi - rawRssi) <= 5;
+
+            if (isSameName || isSameSilentSignature) {
+                if (aliasMap[oldId] && !aliasMap[newId]) {
+                    aliasMap[newId] = aliasMap[oldId];
+                    delete aliasMap[oldId];
+                    localStorage.setItem("ble_alias_map", JSON.stringify(aliasMap));
+                }
+                if (selectedDeviceId === oldId) {
+                    selectedDeviceId = newId;
+                }
+                if (kalmanStateMap.has(oldId)) {
+                    kalmanStateMap.set(newId, kalmanStateMap.get(oldId));
+                    kalmanStateMap.delete(oldId);
+                }
+                if (medianBufferMap.has(oldId)) {
+                    medianBufferMap.set(newId, medianBufferMap.get(oldId));
+                    medianBufferMap.delete(oldId);
+                }
+                detectedDevicesMap.delete(oldId);
+                return oldItem.packetCount || 1;
+            }
+        }
+        return 0;
+    }
+
+    function getFilteredActiveItems() {
+        const knownOnly = document.getElementById("namedOrBrandOnlyChk").checked;
+        return Array.from(detectedDevicesMap.values()).filter(item => {
+            if (item.isWatched || item.id === selectedDeviceId) return true;
+            if (item.smoothRssi < minRssiCutoff) return false;
+
+            if (knownOnly) {
+                return Boolean(item.broadcastName || item.brand === "apple" || item.brand === "galaxy" || item.vendorDetail || aliasMap[item.id]);
+            }
+            return true;
+        });
+    }
+
+    function refreshUI(forceTableRender = false) {
+        const activeItems = getFilteredActiveItems();
+        const appleCount = activeItems.filter(i => i.brand === "apple").length;
+        const galaxyCount = activeItems.filter(i => i.brand === "galaxy").length;
+        document.getElementById("metricCounts").textContent = `총 ${activeItems.length}대 (🍎${appleCount} · 📱${galaxyCount})`;
+
+        const primary = selectedDeviceId ? detectedDevicesMap.get(selectedDeviceId) : null;
+        if (primary) {
+            const title = getPrimaryTitle(primary);
+            document.getElementById("metricName").textContent = title;
+            document.getElementById("metricDist").textContent = `${primary.dist.toFixed(2)} m`;
+
+            const zoneEl = document.getElementById("metricZone");
+            if (primary.dist <= 1.0) {
+                zoneEl.textContent = `🚨 초근접 (${primary.smoothRssi}dBm)`;
+                zoneEl.style.color = "#f87171";
+                statusPanel.className = "status-alert";
+                statusPanel.innerHTML = `🚨 초근접: ${title} (${primary.dist.toFixed(2)}m)`;
+            } else if (primary.dist <= 2.5) {
+                zoneEl.textContent = `🟡 근거리 (${primary.smoothRssi}dBm)`;
+                zoneEl.style.color = "#facc15";
+                statusPanel.className = "status-scanning";
+                statusPanel.innerHTML = `📡 추적 중: ${title} (${primary.dist.toFixed(2)}m)`;
+            } else {
+                zoneEl.textContent = `🟢 원거리 (${primary.smoothRssi}dBm)`;
+                zoneEl.style.color = "#4ade80";
+                statusPanel.className = "status-scanning";
+                statusPanel.innerHTML = `📡 추적 중: ${title} (${primary.dist.toFixed(2)}m)`;
+            }
+        } else {
+            document.getElementById("metricName").textContent = "-";
+            document.getElementById("metricDist").textContent = "- m";
+            document.getElementById("metricZone").textContent = isPassiveScanning ? "다중 스캔 중" : "대기 중";
+        }
+
+        const radarCandidates = [...activeItems]
+            .sort((a, b) => b.smoothRssi - a.smoothRssi)
+            .slice(0, 8);
+
+        radarBlipsLayer.innerHTML = radarCandidates.map(item => {
+            const isPrimary = item.id === selectedDeviceId;
+            const blipClass = isPrimary
+                ? "blip blip-primary"
+                : (item.brand === "apple" ? "blip blip-apple" : (item.brand === "galaxy" ? "blip blip-galaxy" : "blip blip-other"));
+            const clampedDist = Math.min(Math.max(item.dist, 0.15), 4.5);
+            const radiusPx = (clampedDist / 4.5) * 85;
+            const angle = getFixedAngleFromId(item.id);
+            const offsetX = Math.cos(angle) * radiusPx;
+            const offsetY = Math.sin(angle) * radiusPx;
+
+            const shortName = aliasMap[item.id]
+                || item.broadcastName
+                || (item.brand === "apple" ? "🍎Apple" : (item.brand === "galaxy" ? "📱Galaxy" : "BLE"));
+
+            return `
+                <div class="${blipClass}" style="transform: translate(calc(-50% + ${offsetX}px), calc(-50% + ${offsetY}px));">
+                    <div class="blip-label">${shortName} ${item.dist.toFixed(1)}m</div>
+                </div>
+            `;
+        }).join("");
+
+        if (forceTableRender || !isTouchingTable) {
+            renderDeviceTable(activeItems);
+        }
+    }
+
+    function selectTarget(deviceId) {
+        selectedDeviceId = deviceId;
+        isManuallyLocked = true;
+        const item = detectedDevicesMap.get(deviceId);
+        if (item) {
+            logMessage(`🎯 [타겟 고정] ${getPrimaryTitle(item)} (${item.dist.toFixed(2)}m)`, "text-system");
+            refreshUI(true);
+        }
+    }
+
+    function saveCurrentAlias() {
+        const inputVal = document.getElementById("aliasInput").value.trim();
+        if (!inputVal) {
+            alert("등록할 소유자 이름표를 입력하세요.");
+            return;
+        }
+        if (!selectedDeviceId) {
+            alert("먼저 기기를 선택해 주세요.");
+            return;
+        }
+        aliasMap[selectedDeviceId] = inputVal;
+        localStorage.setItem("ble_alias_map", JSON.stringify(aliasMap));
+        isManuallyLocked = true;
+        logMessage(`🏷️ [이름표 저장] '${inputVal}' 등록 완료`, "text-info");
+        refreshUI(true);
+    }
+
+    function setAliasForId(event, deviceId, labelText) {
+        event.stopPropagation();
+        selectedDeviceId = deviceId;
+        isManuallyLocked = true;
+        const name = prompt(`'${labelText}'의 소유자 이름표를 입력하세요:`, aliasMap[deviceId] || "");
+        if (name !== null && name.trim() !== "") {
+            aliasMap[deviceId] = name.trim();
+            localStorage.setItem("ble_alias_map", JSON.stringify(aliasMap));
+            refreshUI(true);
+        }
+    }
+
+    async function startInstantScan() {
+        if (!navigator.bluetooth) {
+            alert("이 브라우저에서는 블루투스 기능이 지원되지 않습니다.");
+            return;
+        }
+        if (typeof navigator.bluetooth.requestLEScan !== "function") {
+            logMessage("❌ [크롬 플래그 설정 필요] 주소창에 chrome://flags 입력 → 'Experimental Web Platform features'를 Enabled로 변경 후 크롬을 재시작해 주세요.", "text-alert");
+            alert("한꺼번에 자동 스캔을 사용하려면 크롬 주소창에 chrome://flags 를 입력하고 'Experimental Web Platform features'를 Enabled로 켠 뒤 크롬을 재시작해 주세요.\n\n(지금 바로 쓰시려면 2번 버튼을 눌러 기기를 선택해 주세요.)");
+            return;
+        }
+        try {
+            if (isPassiveScanning && leScanObject) {
+                return;
+            }
+            isPassiveScanning = true;
+            updateButtonsState();
+
+            statusPanel.className = "status-scanning";
+            statusPanel.innerHTML = "⚡ 주변 모든 기기 다중 스캔 중...";
+            logMessage("<br>[SYSTEM] 주변 모든 블루투스 기기를 한꺼번에 연속 스캔합니다.", "text-system");
+
+            if (!cleanupTimer) {
+                cleanupTimer = setInterval(pruneStaleDevices, 2000);
+            }
+
+            leScanObject = await navigator.bluetooth.requestLEScan({
+                acceptAllAdvertisements: true,
+                keepRepeatedDevices: true
+            });
+
+            navigator.bluetooth.addEventListener("advertisementreceived", handlePassivePacket);
+        } catch (error) {
+            isPassiveScanning = false;
+            updateButtonsState();
+            statusPanel.className = "status-standby";
+            statusPanel.innerHTML = "상태: 스캔 실패 (권한/위치 확인)";
+
+            if (error.name === "NotAllowedError" || error.name === "SecurityError") {
+                logMessage(`❌ [권한/위치 확인 필요] 안드로이드 상단바의 <b>위치(GPS)</b>가 켜져 있는지 확인하고, 크롬 설정에서 <b>근처 기기</b> 권한을 허용해 주세요. (${error.message})`, "text-alert");
+            } else {
+                logMessage(`❌ [오류] ${error.message}`, "text-alert");
+            }
+        }
+    }
+
+    function handlePassivePacket(event) {
+        const id = event.device.id;
+        let prevItem = detectedDevicesMap.get(id);
+        const decoded = decodeDeviceIdentity(event);
+
+        let inheritedCount = 0;
+        if (!prevItem) {
+            inheritedCount = mergeRotatedMacIfDuplicate(id, decoded.broadcastName, decoded.vendorDetail, event.rssi);
+            prevItem = detectedDevicesMap.get(id);
+        }
+
+        let brand = decoded.brand;
+        if (brand === "other" && prevItem && prevItem.brand !== "other") {
+            brand = prevItem.brand;
+        }
+        const broadcastName = decoded.broadcastName || (prevItem ? prevItem.broadcastName : "");
+        const vendorDetail = decoded.vendorDetail || (prevItem ? prevItem.vendorDetail : null);
+
+        const smoothRssi = filterRssiKalman(id, event.rssi);
+        const dist = calculateDistanceFromRssi(smoothRssi);
+        const packetCount = (prevItem ? prevItem.packetCount : inheritedCount) + 1;
+
+        const item = {
+            id,
+            brand,
+            broadcastName,
+            vendorDetail,
+            rawRssi: event.rssi,
+            smoothRssi,
+            dist,
+            packetCount,
+            isWatched: prevItem ? prevItem.isWatched : false,
+            updated: Date.now()
+        };
+        detectedDevicesMap.set(id, item);
+
+        const isWithinRange = smoothRssi >= minRssiCutoff;
+        if (!isManuallyLocked && isWithinRange) {
+            const currentBest = selectedDeviceId ? detectedDevicesMap.get(selectedDeviceId) : null;
+            if (!currentBest || smoothRssi > currentBest.smoothRssi + 3) {
+                selectedDeviceId = id;
+            }
+        }
+
+        if (id === selectedDeviceId) {
+            logMessage(`[TRACK] ${getPrimaryTitle(item)} | RSSI: ${smoothRssi}dBm | 거리: ${dist.toFixed(2)}m`, "text-data");
+        }
+
+        const now = Date.now();
+        if (now - lastRenderTime > 300) {
+            refreshUI();
+            lastRenderTime = now;
+        }
+    }
+
+    async function startMultiDevicePicker() {
+        if (!navigator.bluetooth) {
+            alert("이 브라우저에서는 블루투스 기능이 지원되지 않습니다.");
+            return;
+        }
+        try {
+            statusPanel.className = "status-scanning";
+            statusPanel.innerHTML = "📋 기기 선택창에서 대상을 고르세요...";
+            logMessage("<br>[SYSTEM] 기기 선택창을 엽니다. (여러 번 눌러 여러 대를 추가할 수 있습니다.)", "text-warning");
+
+            const device = await navigator.bluetooth.requestDevice({
+                acceptAllDevices: true
+            });
+
+            selectedDeviceId = device.id;
+            isManuallyLocked = true;
+
+            const realName = (device.name && device.name.trim()) ? device.name.trim() : `이름 없는 기기 (${device.id.slice(0, 6)})`;
+            const lower = realName.toLowerCase();
+            let guessedBrand = "other";
+            if (lower.includes("galaxy") || lower.includes("buds") || lower.includes("sm-") || lower.includes("samsung") || lower.includes("갤럭시")) {
+                guessedBrand = "galaxy";
+            } else if (lower.includes("iphone") || lower.includes("ipad") || lower.includes("airpods") || lower.includes("apple") || lower.includes("mac") || lower.includes("아이폰") || lower.includes("에어팟")) {
+                guessedBrand = "apple";
+            }
+
+            const existing = detectedDevicesMap.get(device.id);
+            const initialItem = {
+                id: device.id,
+                brand: existing ? existing.brand : guessedBrand,
+                broadcastName: realName,
+                vendorDetail: (existing && existing.vendorDetail) ? existing.vendorDetail : (guessedBrand === "apple" ? "Apple 공식 기기" : (guessedBrand === "galaxy" ? "Samsung Galaxy 기기" : "선택 추가된 기기")),
+                rawRssi: existing ? existing.rawRssi : -58,
+                smoothRssi: existing ? existing.smoothRssi : -58,
+                dist: existing ? existing.dist : 1.0,
+                packetCount: (existing ? existing.packetCount : 0) + 1,
+                isWatched: true,
+                updated: Date.now()
+            };
+            detectedDevicesMap.set(device.id, initialItem);
+            refreshUI(true);
+
+            logMessage(`✅ [기기 추가 완료] <b>${realName}</b> (현재 총 ${detectedDevicesMap.size}대 추적 중 — 계속 추가 가능)`, "text-info");
+
+            if (typeof device.watchAdvertisements !== "function") {
+                logMessage("⚠️ 실시간 거리 갱신을 위해 chrome://flags에서 'Experimental Web Platform features'를 Enabled로 켜주세요.", "text-alert");
+                return;
+            }
+
+            if (!watchedDevicesMap.has(device.id)) {
+                const controller = new AbortController();
+                watchedDevicesMap.set(device.id, { device, controller });
+                updateButtonsState();
+
+                device.addEventListener("advertisementreceived", (event) => {
+                    const decoded = decodeDeviceIdentity(event);
+                    const prev = detectedDevicesMap.get(device.id);
+                    const brand = decoded.brand !== "other" ? decoded.brand : (prev ? prev.brand : guessedBrand);
+                    const bName = decoded.broadcastName || device.name || realName;
+                    const vDetail = decoded.vendorDetail || (prev ? prev.vendorDetail : null);
+                    const smoothRssi = filterRssiKalman(device.id, event.rssi);
+                    const dist = calculateDistanceFromRssi(smoothRssi);
+
+                    const updatedItem = {
+                        id: device.id,
+                        brand,
+                        broadcastName: bName,
+                        vendorDetail: vDetail,
+                        rawRssi: event.rssi,
+                        smoothRssi,
+                        dist,
+                        packetCount: (prev ? prev.packetCount : 1) + 1,
+                        isWatched: true,
+                        updated: Date.now()
+                    };
+                    detectedDevicesMap.set(device.id, updatedItem);
+                    refreshUI();
+                });
+
+                await device.watchAdvertisements({ signal: controller.signal });
+            }
+        } catch (error) {
+            logMessage(`ℹ️ [선택 종료] ${error.message}`, "text-warning");
+            if (!isPassiveScanning && watchedDevicesMap.size === 0) {
+                statusPanel.className = "status-standby";
+                statusPanel.innerHTML = "상태: 대기 중";
+            }
+            updateButtonsState();
+        }
+    }
+
+    function renderDeviceTable(items) {
+        const list = (items || getFilteredActiveItems())
+            .sort((a, b) => b.smoothRssi - a.smoothRssi)
+            .slice(0, 30);
+
+        if (list.length === 0) {
+            deviceTableBody.innerHTML = `<tr><td colspan="4" style="color:#64748b;text-align:center;">주변 신호 대기 중... (1번 자동 스캔 또는 2번 기기 추가 버튼을 누르세요)</td></tr>`;
+            return;
+        }
+
+        deviceTableBody.innerHTML = list.map(item => {
+            const title = getPrimaryTitle(item);
+            const sub = getSubDescription(item);
+            const safeLabel = title.replace(/'/g, "");
+            const isSelected = item.id === selectedDeviceId;
+            return `
+                <tr class="${isSelected ? 'active-row' : ''}" onclick="selectTarget('${item.id}')">
+                    <td>
+                        <b>${isSelected ? '🎯 ' : ''}${title}</b>
+                        <span class="device-sub">${sub}</span>
+                    </td>
+                    <td style="color:#38bdf8;font-family:monospace;">${item.smoothRssi} dBm</td>
+                    <td style="color:#4ade80;font-family:monospace;">${item.dist.toFixed(2)} m</td>
+                    <td>
+                        <button type="button" class="mini-btn" onclick="setAliasForId(event, '${item.id}', '${safeLabel}')">이름표</button>
+                    </td>
+                </tr>
+            `;
+        }).join("");
+    }
+
+    function logMessage(msg, className = "") {
+        const entry = document.createElement("div");
+        entry.className = `log-entry ${className}`;
+        entry.innerHTML = msg;
+        logBox.appendChild(entry);
+        if (logBox.children.length > 80) {
+            logBox.removeChild(logBox.firstChild);
+        }
+        logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function stopAllScans() {
+        if (leScanObject) {
+            try { leScanObject.stop(); } catch (e) {}
+            leScanObject = null;
+            navigator.bluetooth.removeEventListener("advertisementreceived", handlePassivePacket);
+        }
+        isPassiveScanning = false;
+
+        for (const [, entry] of watchedDevicesMap.entries()) {
+            try { entry.controller.abort(); } catch (e) {}
+        }
+        watchedDevicesMap.clear();
+
+        if (cleanupTimer) {
+            clearInterval(cleanupTimer);
+            cleanupTimer = null;
+        }
+        logMessage("[SYSTEM] 모든 스캔이 중지되었습니다.", "text-warning");
+        statusPanel.className = "status-standby";
+        statusPanel.innerHTML = "상태: 대기 중";
+        updateButtonsState();
+    }
+
+    function clearLogs() {
+        logBox.innerHTML = '<div class="log-entry text-system">[SYSTEM] 로그와 레이더가 초기화되었습니다.</div>';
+        kalmanStateMap.clear();
+        medianBufferMap.clear();
+        detectedDevicesMap.clear();
+        selectedDeviceId = null;
+        isManuallyLocked = false;
+        radarBlipsLayer.innerHTML = "";
+        document.getElementById("metricName").textContent = "-";
+        document.getElementById("metricDist").textContent = "- m";
+        document.getElementById("metricCounts").textContent = "총 0대 (🍎0 · 📱0)";
+        document.getElementById("metricZone").textContent = "대기 중";
+        renderDeviceTable([]);
+    }
+
+    function updateButtonsState() {
+        const anyActive = isPassiveScanning || watchedDevicesMap.size > 0;
+        instantScanBtn.style.display = isPassiveScanning ? "none" : "block";
+        pickerBtn.style.display = "block";
+        stopBtn.style.display = anyActive ? "block" : "none";
+    }
+</script>
+</body>
+</html>
